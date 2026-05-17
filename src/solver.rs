@@ -8,11 +8,143 @@ const CONFLICT_COEXIST_PENALTY: f32 = 2.0;
 const CONFLICT_PARTIAL_PENALTY: f32 = 0.3;
 const AMBIGUITY_PENALTY: f32 = 0.1;
 const LOGIC_HARD_SEVERITY: f32 = 0.8;
+#[allow(dead_code)]
+const ETHIC_HARD_SEVERITY: f32 = 0.9;
 
 pub struct Solver;
 
 impl Solver {
     pub fn solve(claims: Vec<Claim>, conflicts: &[Conflict]) -> Analysis {
+        #[cfg(feature = "z3solver")]
+        {
+            Self::solve_z3(claims, conflicts)
+        }
+        #[cfg(not(feature = "z3solver"))]
+        {
+            Self::solve_backtrack(claims, conflicts)
+        }
+    }
+
+    #[cfg(feature = "z3solver")]
+    fn solve_z3(claims: Vec<Claim>, conflicts: &[Conflict]) -> Analysis {
+        const SCALE: i64 = 1000;
+
+        let opt = z3::Optimize::new();
+
+        let mut claim_vars: std::collections::HashMap<usize, z3::ast::Bool> =
+            std::collections::HashMap::new();
+        for claim in &claims {
+            let var = z3::ast::Bool::new_const(format!("claim_{}", claim.id));
+            claim_vars.insert(claim.id, var);
+        }
+
+        // 1. Hard logic conflicts
+        for conflict in conflicts {
+            if conflict.kind == ConflictKind::Logic && conflict.severity > LOGIC_HARD_SEVERITY {
+                let a = claim_vars[&conflict.claim_a].clone();
+                let b = claim_vars[&conflict.claim_b].clone();
+                opt.assert(&(!a | !b));
+            }
+        }
+
+        // 2. Hard ethic conflicts
+        for conflict in conflicts {
+            if conflict.kind == ConflictKind::Ethic && conflict.severity > ETHIC_HARD_SEVERITY {
+                let a = claim_vars[&conflict.claim_a].clone();
+                let b = claim_vars[&conflict.claim_b].clone();
+                opt.assert(&(!a | !b));
+            }
+        }
+
+        // 3. Ethical hard rejections
+        for claim in &claims {
+            let min_ethic = claim
+                .tokens
+                .iter()
+                .map(|t| t.ethic)
+                .fold(f32::INFINITY, f32::min);
+            let max_ethic = claim
+                .tokens
+                .iter()
+                .map(|t| t.ethic)
+                .fold(f32::NEG_INFINITY, f32::max);
+            if min_ethic < ETHIC_HARD_THRESHOLD && max_ethic < ETHIC_HARD_MAX {
+                opt.assert(&!claim_vars[&claim.id].clone());
+            }
+        }
+
+        // Objective
+        let mut objective = z3::ast::Int::from_i64(0);
+
+        for claim in &claims {
+            let var = claim_vars[&claim.id].clone();
+            let token_sum: f32 = claim
+                .tokens
+                .iter()
+                .map(|t| t.fact + t.logic + t.ethic + t.outcome)
+                .sum();
+            let llm = claim.llm_fact_score.unwrap_or(0.0) * LLM_WEIGHT;
+            let gain = ((token_sum + llm) * SCALE as f32).round() as i64;
+            let penalty = {
+                let avg_ambiguity = if claim.tokens.is_empty() {
+                    0.0
+                } else {
+                    claim.tokens.iter().map(|t| t.ambiguity).sum::<f32>()
+                        / claim.tokens.len() as f32
+                };
+                (avg_ambiguity * AMBIGUITY_PENALTY * SCALE as f32).round() as i64
+            };
+
+            let gain_int = z3::ast::Int::from_i64(gain);
+            let neg_penalty = z3::ast::Int::from_i64(-penalty);
+            objective += var.ite(&gain_int, &neg_penalty);
+        }
+
+        for conflict in conflicts {
+            let a = claim_vars[&conflict.claim_a].clone();
+            let b = claim_vars[&conflict.claim_b].clone();
+            let both = a & b;
+            let pen = (conflict.severity * CONFLICT_COEXIST_PENALTY * SCALE as f32).round() as i64;
+            let zero = z3::ast::Int::from_i64(0);
+            objective -= both.ite(&z3::ast::Int::from_i64(pen), &zero);
+        }
+
+        for conflict in conflicts {
+            let a = claim_vars[&conflict.claim_a].clone();
+            let b = claim_vars[&conflict.claim_b].clone();
+            let either = (a.clone() & !b.clone()) | (!a & b);
+            let pen = (conflict.severity * CONFLICT_PARTIAL_PENALTY * SCALE as f32).round() as i64;
+            let zero = z3::ast::Int::from_i64(0);
+            objective -= either.ite(&z3::ast::Int::from_i64(pen), &zero);
+        }
+
+        opt.maximize(&objective);
+
+        match opt.check(&[]) {
+            z3::SatResult::Sat => {
+                let model = opt.get_model().unwrap();
+                let mut world = Vec::new();
+                for claim in &claims {
+                    let var = &claim_vars[&claim.id];
+                    if let Some(v) = model.eval(var, true)
+                        && v.as_bool().unwrap_or(false)
+                    {
+                        world.push(claim.id);
+                    }
+                }
+                let score = Self::world_score(&claims, &world, conflicts);
+                Analysis {
+                    claims,
+                    conflicts: conflicts.to_vec(),
+                    recommended_world: world,
+                    score,
+                }
+            }
+            _ => Self::solve_backtrack(claims, conflicts),
+        }
+    }
+
+    fn solve_backtrack(claims: Vec<Claim>, conflicts: &[Conflict]) -> Analysis {
         let mut best_world: Vec<usize> = Vec::new();
         let mut best_score: f32 = f32::NEG_INFINITY;
 
@@ -76,13 +208,11 @@ impl Solver {
         }
 
         let cid = remaining[idx];
-        // Hard logic conflict check
         let mut can_accept = !logic_conflicts.iter().any(|conf| {
             (conf.claim_a == cid && current.contains(&conf.claim_b))
                 || (conf.claim_b == cid && current.contains(&conf.claim_a))
         });
 
-        // Hard ethical constraint: reject claims with severe unbalanced harm
         if can_accept && let Some(claim) = claim_map.get(&cid) {
             let min_ethic = claim
                 .tokens
@@ -115,7 +245,6 @@ impl Solver {
             current.remove(&cid);
         }
 
-        // Try rejecting the claim
         Self::backtrack(
             claims,
             claim_map,
@@ -129,36 +258,35 @@ impl Solver {
         );
     }
 
-    fn world_score(claims: &[Claim], world: &[usize], conflicts: &[Conflict]) -> f32 {
+    pub fn world_score(claims: &[Claim], world: &[usize], conflicts: &[Conflict]) -> f32 {
         let world_set: HashSet<usize> = world.iter().copied().collect();
         let mut total = 0.0f32;
 
-        // Base score from token dimensions (signed, so bad ethics subtract)
         for claim in claims {
             if world_set.contains(&claim.id) {
                 for token in &claim.tokens {
                     total += token.fact + token.logic + token.ethic + token.outcome;
                 }
-                // Claim-level LLM fact score: weighted independent dimension
                 if let Some(llm) = claim.llm_fact_score {
                     total += llm * LLM_WEIGHT;
                 }
             } else {
-                // Rejected claims: penalty for high ambiguity (wasted information)
-                let claim_ambiguity: f32 = claim.tokens.iter().map(|t| t.ambiguity).sum::<f32>()
-                    / claim.tokens.len().max(1) as f32;
+                let claim_ambiguity: f32 = if claim.tokens.is_empty() {
+                    0.0
+                } else {
+                    claim.tokens.iter().map(|t| t.ambiguity).sum::<f32>()
+                        / claim.tokens.len() as f32
+                };
                 total -= claim_ambiguity * AMBIGUITY_PENALTY;
             }
         }
 
-        // Conflict penalties within accepted world
         for conflict in conflicts {
             let a_in = world_set.contains(&conflict.claim_a);
             let b_in = world_set.contains(&conflict.claim_b);
             if a_in && b_in {
                 total -= conflict.severity * CONFLICT_COEXIST_PENALTY;
             } else if a_in || b_in {
-                // Partial resolution: small penalty for unresolved tension
                 total -= conflict.severity * CONFLICT_PARTIAL_PENALTY;
             }
         }

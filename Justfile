@@ -6,10 +6,19 @@ default:
     @just --list
 
 build:
-    cargo build --release
+    cargo build --release --features "z3solver llm"
 
 run *args:
-    cargo run -- {{ args }}
+    cargo run --features "z3solver llm" -- {{ args }}
+
+query *text:
+    cargo run --release -- --text "{{text}}"
+
+query-z3 *text:
+    cargo run --release --features "z3solver" -- --text "{{text}}"
+
+query-all *text:
+    cargo run --release --all-features -- --text "{{text}}" --llm --llm-endpoint http://192.168.0.124:8888/v1/chat/completions
 
 fmt:
     cargo fmt

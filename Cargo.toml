@@ -15,7 +15,9 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros"], optional = tr
 sha2 = "0.10"
 hex = "0.4"
 unicode-segmentation = "1"
+z3 = { version = "0.20", features = ["z3_4_16"], optional = true }
 
 [features]
 default = ["llm"]
 llm = ["dep:reqwest", "dep:tokio"]
+z3solver = ["dep:z3"]
