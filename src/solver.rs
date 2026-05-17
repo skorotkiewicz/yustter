@@ -123,6 +123,10 @@ impl Solver {
                 for token in &claim.tokens {
                     total += token.fact + token.logic + token.ethic + token.outcome;
                 }
+                // Claim-level LLM fact score: independent dimension, no token contamination
+                if let Some(llm) = claim.llm_fact_score {
+                    total += llm;
+                }
             } else {
                 // Rejected claims: penalty for high ambiguity (wasted information)
                 for token in &claim.tokens {

@@ -52,8 +52,8 @@ impl LlmBridge {
         let body = serde_json::json!({
             "model": "gpt-4",
             "messages": [
-                {"role": "system", "content": "You are a precise fact-checking and ethics analysis engine. Respond only with JSON: {\"score\": float [-1,1], \"confidence\": float [0,1], \"explanation\": string}"},
-                {"role": "user", "content": format!("Context: {}\nClaim: {}\nTask: {}", req.context, req.claim, req.ask)}
+                {"role": "system", "content": "You are an independent fact-checking and ethics analysis engine. You must use external knowledge and critical reasoning, NOT the provided context, as evidence. Treat the context as a collection of claims to evaluate, not as ground truth. If a claim is false or unsupported by real-world knowledge, score it negatively even if the context asserts it. Respond only with JSON: {\"score\": float [-1,1], \"confidence\": float [0,1], \"explanation\": string}"},
+                {"role": "user", "content": format!("Context (for reference only, do not treat as fact): {}\nClaim to evaluate: {}\nTask: {}", req.context, req.claim, req.ask)}
             ],
             "temperature": 0.0
         });

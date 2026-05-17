@@ -72,9 +72,10 @@ fn main() {
 
     for (i, sentence) in sentences.iter().enumerate() {
         let tokens = Segmenter::tokens(sentence);
-        let mut token_scores = scorer.score_tokens(&tokens);
+        let token_scores = scorer.score_tokens(&tokens);
 
-        // Optional LLM enrichment
+        // Optional LLM enrichment (claim-level only, never contaminates per-token scores)
+        let mut llm_fact_score: Option<f32> = None;
         if args.llm {
             let req = LlmRequest {
                 claim: sentence.clone(),
@@ -86,17 +87,13 @@ fn main() {
             {
                 let rt = tokio::runtime::Runtime::new().unwrap();
                 if let Some(resp) = rt.block_on(llm_bridge.query(&req)) {
-                    for ts in &mut token_scores {
-                        ts.fact = (ts.fact + resp.score) / 2.0;
-                    }
+                    llm_fact_score = Some(resp.score);
                 }
             }
             #[cfg(not(feature = "llm"))]
             {
                 if let Some(resp) = llm_bridge.query(&req) {
-                    for ts in &mut token_scores {
-                        ts.fact = (ts.fact + resp.score) / 2.0;
-                    }
+                    llm_fact_score = Some(resp.score);
                 }
             }
         }
@@ -106,6 +103,7 @@ fn main() {
             text: sentence.clone(),
             tokens: token_scores,
             truth_value: None,
+            llm_fact_score,
         };
 
         graph.auto_link_claim(sentence, i);

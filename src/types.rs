@@ -16,6 +16,8 @@ pub struct Claim {
     pub text: String,
     pub tokens: Vec<TokenScore>,
     pub truth_value: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub llm_fact_score: Option<f32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

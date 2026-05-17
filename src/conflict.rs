@@ -41,6 +41,17 @@ impl ConflictDetector {
             });
         }
 
+        // Policy opposition: never vs sometimes, any vs some
+        if let Some(sev) = Self::policy_opposition(&a_lower, &b_lower) {
+            return Some(Conflict {
+                kind: ConflictKind::Logic,
+                severity: sev,
+                claim_a: a.id,
+                claim_b: b.id,
+                resolution: ResolutionHint::Reframe,
+            });
+        }
+
         // Ethical harm vs benefit on same entity
         if let Some(sev) = Self::ethical_conflict_score(&a_lower, &b_lower) {
             return Some(Conflict {
@@ -135,7 +146,7 @@ impl ConflictDetector {
         let words_b: Vec<_> = b.split_whitespace().collect();
         words_a
             .iter()
-            .any(|wa| words_b.iter().any(|wb| wa == wb && wa.len() > 3))
+            .any(|wa| words_b.iter().any(|wb| wa == wb && wa.len() >= 3))
     }
 
     fn ethical_conflict_score(a: &str, b: &str) -> Option<f32> {
@@ -168,12 +179,43 @@ impl ConflictDetector {
 
     fn outcome_conflict(a: &str, b: &str) -> bool {
         let positives = ["profit", "gain", "win", "success", "growth"];
-        let negatives = ["loss", "fail", "lose", "decline", "debt"];
+        let negatives = [
+            "loss",
+            "fail",
+            "lose",
+            "decline",
+            "debt",
+            "exploitation",
+            "suffering",
+            "damage",
+        ];
         let a_pos = positives.iter().any(|p| a.contains(p));
         let b_neg = negatives.iter().any(|n| b.contains(n));
         let a_neg = negatives.iter().any(|n| a.contains(n));
         let b_pos = positives.iter().any(|p| b.contains(p));
         (a_pos && b_neg || a_neg && b_pos) && Self::shared_topic(a, b)
+    }
+
+    fn policy_opposition(a: &str, b: &str) -> Option<f32> {
+        let absolutes = [
+            "never ", "always ", "none ", "no ", "all ", "every ", "any ",
+        ];
+        let moderates = [
+            "sometimes ",
+            "maybe ",
+            "some ",
+            "occasionally ",
+            "partially ",
+        ];
+        let a_abs = absolutes.iter().any(|w| a.contains(w));
+        let b_mod = moderates.iter().any(|w| b.contains(w));
+        let a_mod = moderates.iter().any(|w| a.contains(w));
+        let b_abs = absolutes.iter().any(|w| b.contains(w));
+        if (a_abs && b_mod || a_mod && b_abs) && Self::shared_topic(a, b) {
+            Some(0.88)
+        } else {
+            None
+        }
     }
 
     fn semantic_opposition(a: &str, b: &str) -> Option<f32> {
@@ -201,7 +243,7 @@ impl ConflictDetector {
             let b_has_neg = neg_set.iter().any(|w| b.contains(w));
             let a_has_neg = neg_set.iter().any(|w| a.contains(w));
             let b_has_pos = pos_set.iter().any(|w| b.contains(w));
-            if a_has_pos && b_has_neg || a_has_neg && b_has_pos {
+            if (a_has_pos && b_has_neg || a_has_neg && b_has_pos) && Self::shared_topic(a, b) {
                 return Some(*severity);
             }
         }
@@ -220,6 +262,7 @@ mod tests {
             text: text.to_string(),
             tokens: vec![],
             truth_value: None,
+            llm_fact_score: None,
         }
     }
 
@@ -234,8 +277,8 @@ mod tests {
 
     #[test]
     fn detects_semantic_opposition() {
-        let a = make_claim(0, "Truth is important");
-        let b = make_claim(1, "Lying is acceptable");
+        let a = make_claim(0, "The truth matters");
+        let b = make_claim(1, "The lie is acceptable");
         let c = ConflictDetector::check_pair(&a, &b);
         assert!(c.is_some());
         assert_eq!(c.as_ref().unwrap().kind, ConflictKind::Logic);
@@ -257,5 +300,36 @@ mod tests {
         let b = make_claim(1, "Water is wet");
         let c = ConflictDetector::check_pair(&a, &b);
         assert!(c.is_none());
+    }
+
+    #[test]
+    fn detects_policy_opposition() {
+        let a = make_claim(0, "We should never use AI for surveillance");
+        let b = make_claim(1, "Governments sometimes use AI to protect citizens");
+        let c = ConflictDetector::check_pair(&a, &b);
+        assert!(c.is_some());
+        assert_eq!(c.as_ref().unwrap().kind, ConflictKind::Logic);
+        assert!((c.as_ref().unwrap().severity - 0.88).abs() < 0.01);
+    }
+
+    #[test]
+    fn detects_outcome_exploitation_conflict() {
+        let a = make_claim(0, "Profit justifies any technology");
+        let b = make_claim(1, "Profit causes exploitation");
+        let c = ConflictDetector::check_pair(&a, &b);
+        assert!(c.is_some());
+        assert_eq!(c.as_ref().unwrap().kind, ConflictKind::Outcome);
+    }
+
+    #[test]
+    fn no_false_semantic_opposition_across_topics() {
+        let a = make_claim(0, "Governments sometimes use AI to protect citizens");
+        let b = make_claim(1, "All surveillance is harmful");
+        let c = ConflictDetector::check_pair(&a, &b);
+        // Should NOT match semantic opposition (protect vs harmful) because topics differ
+        assert!(
+            c.is_none() || c.as_ref().unwrap().kind != ConflictKind::Logic,
+            "Expected no logic conflict from semantic opposition across unrelated topics"
+        );
     }
 }

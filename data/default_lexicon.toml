@@ -326,6 +326,62 @@ ethic = 0.3
 outcome = 0.2
 tags = ["commitment"]
 
+[[words]]
+key = "surveillance"
+fact = 0.0
+logic = 0.0
+ethic = -0.4
+outcome = -0.2
+tags = ["privacy", "ethical_negative"]
+
+[[words]]
+key = "exploitation"
+fact = 0.0
+logic = 0.0
+ethic = -0.8
+outcome = -0.6
+tags = ["harm", "ethical_negative"]
+
+[[words]]
+key = "crime"
+fact = -0.3
+logic = 0.0
+ethic = -0.5
+outcome = -0.4
+tags = ["harm", "ethical_negative"]
+
+[[words]]
+key = "prevents"
+fact = 0.2
+logic = 0.3
+ethic = 0.2
+outcome = 0.3
+tags = ["benefit", "causal"]
+
+[[words]]
+key = "causes"
+fact = 0.1
+logic = 0.3
+ethic = 0.0
+outcome = 0.1
+tags = ["causal"]
+
+[[words]]
+key = "justifies"
+fact = -0.1
+logic = -0.2
+ethic = 0.0
+outcome = 0.0
+tags = ["rationalization"]
+
+[[words]]
+key = "ai"
+fact = 0.0
+logic = 0.0
+ethic = 0.0
+outcome = 0.1
+tags = ["technology"]
+
 [[patterns]]
 regex = "\\b(?:is not|isn't|are not|aren't|was not|wasn't)\\b"
 fact = 0.0
