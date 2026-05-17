@@ -1,6 +1,14 @@
 use crate::types::{Analysis, Claim, Conflict, ConflictKind};
 use std::collections::HashSet;
 
+const LLM_WEIGHT: f32 = 0.3;
+const ETHIC_HARD_THRESHOLD: f32 = -0.6;
+const ETHIC_HARD_MAX: f32 = 0.6;
+const CONFLICT_COEXIST_PENALTY: f32 = 2.0;
+const CONFLICT_PARTIAL_PENALTY: f32 = 0.3;
+const AMBIGUITY_PENALTY: f32 = 0.1;
+const LOGIC_HARD_SEVERITY: f32 = 0.8;
+
 pub struct Solver;
 
 impl Solver {
@@ -9,18 +17,22 @@ impl Solver {
         let mut best_score: f32 = f32::NEG_INFINITY;
 
         let claim_ids: Vec<usize> = claims.iter().map(|c| c.id).collect();
+        let claim_map: std::collections::HashMap<usize, &Claim> =
+            claims.iter().map(|c| (c.id, c)).collect();
+
         let logic_conflicts: Vec<&Conflict> = conflicts
             .iter()
-            .filter(|c| c.kind == ConflictKind::Logic && c.severity > 0.8)
+            .filter(|c| c.kind == ConflictKind::Logic && c.severity > LOGIC_HARD_SEVERITY)
             .collect();
 
         let full_conflicts: Vec<Conflict> = conflicts.to_vec();
 
         Self::backtrack(
             &claims,
+            &claim_map,
             &logic_conflicts,
             &full_conflicts,
-            &mut Vec::new(),
+            &mut HashSet::new(),
             &claim_ids,
             0,
             &mut best_world,
@@ -28,7 +40,7 @@ impl Solver {
         );
 
         let score = if best_world.is_empty() {
-            0.0
+            Self::world_score(&claims, &[], &full_conflicts)
         } else {
             Self::world_score(&claims, &best_world, &full_conflicts)
         };
@@ -44,19 +56,21 @@ impl Solver {
     #[allow(clippy::too_many_arguments)]
     fn backtrack(
         claims: &[Claim],
+        claim_map: &std::collections::HashMap<usize, &Claim>,
         logic_conflicts: &[&Conflict],
         all_conflicts: &[Conflict],
-        current: &mut Vec<usize>,
+        current: &mut HashSet<usize>,
         remaining: &[usize],
         idx: usize,
         best_world: &mut Vec<usize>,
         best_score: &mut f32,
     ) {
         if idx == remaining.len() {
-            let score = Self::world_score(claims, current, all_conflicts);
+            let current_vec: Vec<usize> = current.iter().copied().collect();
+            let score = Self::world_score(claims, &current_vec, all_conflicts);
             if score > *best_score {
                 *best_score = score;
-                *best_world = current.clone();
+                *best_world = current_vec;
             }
             return;
         }
@@ -69,7 +83,7 @@ impl Solver {
         });
 
         // Hard ethical constraint: reject claims with severe unbalanced harm
-        if can_accept && let Some(claim) = claims.iter().find(|c| c.id == cid) {
+        if can_accept && let Some(claim) = claim_map.get(&cid) {
             let min_ethic = claim
                 .tokens
                 .iter()
@@ -80,15 +94,16 @@ impl Solver {
                 .iter()
                 .map(|t| t.ethic)
                 .fold(f32::NEG_INFINITY, f32::max);
-            if min_ethic < -0.6 && max_ethic < 0.6 {
+            if min_ethic < ETHIC_HARD_THRESHOLD && max_ethic < ETHIC_HARD_MAX {
                 can_accept = false;
             }
         }
 
         if can_accept {
-            current.push(cid);
+            current.insert(cid);
             Self::backtrack(
                 claims,
+                claim_map,
                 logic_conflicts,
                 all_conflicts,
                 current,
@@ -97,12 +112,13 @@ impl Solver {
                 best_world,
                 best_score,
             );
-            current.pop();
+            current.remove(&cid);
         }
 
         // Try rejecting the claim
         Self::backtrack(
             claims,
+            claim_map,
             logic_conflicts,
             all_conflicts,
             current,
@@ -123,15 +139,15 @@ impl Solver {
                 for token in &claim.tokens {
                     total += token.fact + token.logic + token.ethic + token.outcome;
                 }
-                // Claim-level LLM fact score: independent dimension, no token contamination
+                // Claim-level LLM fact score: weighted independent dimension
                 if let Some(llm) = claim.llm_fact_score {
-                    total += llm;
+                    total += llm * LLM_WEIGHT;
                 }
             } else {
                 // Rejected claims: penalty for high ambiguity (wasted information)
-                for token in &claim.tokens {
-                    total -= token.ambiguity * 0.1;
-                }
+                let claim_ambiguity: f32 = claim.tokens.iter().map(|t| t.ambiguity).sum::<f32>()
+                    / claim.tokens.len().max(1) as f32;
+                total -= claim_ambiguity * AMBIGUITY_PENALTY;
             }
         }
 
@@ -140,10 +156,10 @@ impl Solver {
             let a_in = world_set.contains(&conflict.claim_a);
             let b_in = world_set.contains(&conflict.claim_b);
             if a_in && b_in {
-                total -= conflict.severity * 2.0;
+                total -= conflict.severity * CONFLICT_COEXIST_PENALTY;
             } else if a_in || b_in {
                 // Partial resolution: small penalty for unresolved tension
-                total -= conflict.severity * 0.3;
+                total -= conflict.severity * CONFLICT_PARTIAL_PENALTY;
             }
         }
 

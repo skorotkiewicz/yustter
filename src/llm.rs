@@ -31,6 +31,7 @@ impl LlmBridge {
         hasher.update(&req.claim);
         hasher.update(&req.context);
         hasher.update(&req.ask);
+        hasher.update(&self.model);
         let hash = hex::encode(hasher.finalize());
         self.cache_dir.join(format!("{}.json", hash))
     }

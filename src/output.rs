@@ -44,6 +44,7 @@ pub fn print_report(analysis: &Analysis) {
         println!();
     }
 
+    // Accepted claims
     if analysis.recommended_world.is_empty() {
         println!("RECOMMENDED WORLD: (empty - no consistent set found)");
     } else {
@@ -59,6 +60,72 @@ pub fn print_report(analysis: &Analysis) {
             .collect();
         for t in accepted_texts {
             println!("{}", t);
+        }
+    }
+
+    // Rejected claims with reasons
+    let rejected: Vec<_> = analysis
+        .claims
+        .iter()
+        .filter(|c| !analysis.recommended_world.contains(&c.id))
+        .collect();
+    if !rejected.is_empty() {
+        println!("\nREJECTED CLAIMS:");
+        for claim in rejected {
+            let mut reasons = Vec::new();
+
+            // Check for hard logic conflicts
+            let logic_blockers: Vec<_> = analysis
+                .conflicts
+                .iter()
+                .filter(|c| {
+                    c.kind == ConflictKind::Logic
+                        && c.severity > 0.8
+                        && (c.claim_a == claim.id || c.claim_b == claim.id)
+                        && analysis
+                            .recommended_world
+                            .contains(&if c.claim_a == claim.id {
+                                c.claim_b
+                            } else {
+                                c.claim_a
+                            })
+                })
+                .collect();
+            if !logic_blockers.is_empty() {
+                reasons.push("hard logic conflict with accepted claim".to_string());
+            }
+
+            // Check for unbalanced ethical harm
+            let min_ethic = claim
+                .tokens
+                .iter()
+                .map(|t| t.ethic)
+                .fold(f32::INFINITY, f32::min);
+            let max_ethic = claim
+                .tokens
+                .iter()
+                .map(|t| t.ethic)
+                .fold(f32::NEG_INFINITY, f32::max);
+            if min_ethic < -0.6 && max_ethic < 0.6 {
+                reasons.push("severe unbalanced ethical harm".to_string());
+            }
+
+            // Check for low score (LLM or local)
+            let total_token_score: f32 = claim
+                .tokens
+                .iter()
+                .map(|t| t.fact + t.logic + t.ethic + t.outcome)
+                .sum();
+            let llm_penalty = claim.llm_fact_score.map_or(0.0, |s| s * 0.3);
+            if total_token_score + llm_penalty < -1.0 {
+                reasons.push("strongly negative combined score".to_string());
+            }
+
+            if reasons.is_empty() {
+                reasons.push("suboptimal for maximizing world coherence".to_string());
+            }
+
+            println!("  #{}: {} -> {}", claim.id, claim.text, reasons.join(", "));
         }
     }
 

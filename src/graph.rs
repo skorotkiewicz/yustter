@@ -59,8 +59,9 @@ impl KnowledgeGraph {
     pub fn auto_link_claim(&mut self, claim_text: &str, claim_id: usize) {
         let claim_node = self.add_node(NodeKind::Claim(format!("{}: {}", claim_id, claim_text)));
 
-        // Simple entity extraction: capitalized words or quoted phrases
-        let re = regex::Regex::new(r#"[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*|\"([^\"]+)\""#).unwrap();
+        // Simple entity extraction: capitalized words, acronyms, or quoted phrases
+        let re =
+            regex::Regex::new(r#"[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*|[A-Z]{2,}|\"([^\"]+)\""#).unwrap();
         for mat in re.find_iter(claim_text) {
             let entity_name = mat.as_str().trim_matches('"').to_string();
             let entity_node = self.add_node(NodeKind::Entity(entity_name));

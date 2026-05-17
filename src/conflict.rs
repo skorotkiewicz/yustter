@@ -105,7 +105,7 @@ impl ConflictDetector {
         let cleaned: String = text
             .chars()
             .map(|c| {
-                if c.is_alphanumeric() || c.is_whitespace() {
+                if c.is_alphanumeric() || c.is_whitespace() || c == '\'' {
                     c
                 } else {
                     ' '
@@ -144,10 +144,11 @@ impl ConflictDetector {
 
     fn strip_negation(text: &str) -> String {
         let mut tokens: Vec<&str> = text.split_whitespace().collect();
-        let negators = [
-            "not", "never", "no", "none", "nothing", "n't", "isn't", "aren't", "wasn't", "weren't",
-        ];
-        tokens.retain(|t| !negators.contains(t));
+        let negators = ["not", "never", "no", "none", "nothing", "n't"];
+        tokens.retain(|t| {
+            let lower = t.to_lowercase();
+            !negators.iter().any(|n| lower == *n || lower.ends_with(*n))
+        });
         tokens.join(" ")
     }
 
@@ -188,19 +189,28 @@ impl ConflictDetector {
     }
 
     fn factual_inconsistency(a: &str, b: &str) -> bool {
-        let mut a_stripped = Self::strip_negation(a);
-        let mut b_stripped = Self::strip_negation(b);
-        // Remove copula for comparison
-        for cop in &["is", "are", "was", "were"] {
-            a_stripped = a_stripped.replace(&format!(" {} ", cop), " ");
-            b_stripped = b_stripped.replace(&format!(" {} ", cop), " ");
-        }
-        let diff = a != b && a_stripped.trim() == b_stripped.trim();
-        // Also check if either contains a negator at the word level
-        let negators = ["not", "never", "no", "none", "nothing"];
-        let a_has_neg = negators.iter().any(|n| Self::contains_word(a, n));
-        let b_has_neg = negators.iter().any(|n| Self::contains_word(b, n));
-        diff && (a_has_neg || b_has_neg)
+        let a_stripped = Self::strip_negation(a);
+        let b_stripped = Self::strip_negation(b);
+
+        // Remove copula words for comparison
+        let copulas = ["is", "are", "was", "were"];
+        let a_words: Vec<&str> = a_stripped
+            .split_whitespace()
+            .filter(|w| !copulas.contains(w))
+            .collect();
+        let b_words: Vec<&str> = b_stripped
+            .split_whitespace()
+            .filter(|w| !copulas.contains(w))
+            .collect();
+
+        let a_clean = a_words.join(" ");
+        let b_clean = b_words.join(" ");
+        let diff = a != b && a_clean == b_clean;
+
+        // Check if either had negation stripped (handles contractions like "isn't")
+        let a_had_neg = a_stripped != a;
+        let b_had_neg = b_stripped != b;
+        diff && (a_had_neg || b_had_neg)
     }
 
     fn outcome_conflict(a: &str, b: &str) -> bool {
@@ -406,5 +416,17 @@ mod tests {
         let has_ethic = c.iter().any(|x| x.kind == ConflictKind::Ethic);
         assert!(has_policy, "Expected policy opposition");
         assert!(has_ethic, "Expected ethical conflict");
+    }
+
+    #[test]
+    fn detects_contradiction_with_contractions() {
+        let a = make_claim(0, "AI is dangerous");
+        let b = make_claim(1, "AI isn't dangerous");
+        let c = ConflictDetector::check_pair(&a, &b);
+        let has_fact = c.iter().any(|x| x.kind == ConflictKind::Fact);
+        assert!(
+            has_fact,
+            "Expected factual inconsistency for 'is' vs 'isn't'"
+        );
     }
 }
