@@ -67,12 +67,14 @@ impl KnowledgeGraph {
             self.add_edge(entity_node, claim_node, EdgeKind::Supports);
         }
 
+        let lower = claim_text.to_lowercase();
+
         // Action detection
         let actions = [
             "kill", "steal", "help", "save", "build", "destroy", "create", "remove",
         ];
         for action in &actions {
-            if claim_text.to_lowercase().contains(action) {
+            if lower.contains(action) {
                 let action_node = self.add_node(NodeKind::Action(action.to_string()));
                 self.add_edge(action_node, claim_node, EdgeKind::Causes);
             }
@@ -81,7 +83,7 @@ impl KnowledgeGraph {
         // Value detection
         let values = ["truth", "fairness", "justice", "harm", "safety", "freedom"];
         for value in &values {
-            if claim_text.to_lowercase().contains(value) {
+            if lower.contains(value) {
                 let value_node = self.add_node(NodeKind::Value(value.to_string()));
                 self.add_edge(value_node, claim_node, EdgeKind::Supports);
             }

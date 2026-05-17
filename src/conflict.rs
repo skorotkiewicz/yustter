@@ -7,21 +7,23 @@ impl ConflictDetector {
         let mut conflicts = Vec::new();
         for i in 0..claims.len() {
             for j in (i + 1)..claims.len() {
-                if let Some(c) = Self::check_pair(&claims[i], &claims[j]) {
-                    conflicts.push(c);
-                }
+                conflicts.extend(Self::check_pair(&claims[i], &claims[j]));
             }
         }
         conflicts
     }
 
-    fn check_pair(a: &Claim, b: &Claim) -> Option<Conflict> {
-        let a_lower = a.text.to_lowercase();
-        let b_lower = b.text.to_lowercase();
+    fn check_pair(a: &Claim, b: &Claim) -> Vec<Conflict> {
+        let a_raw = a.text.to_lowercase();
+        let b_raw = b.text.to_lowercase();
+        let a_lower = Self::strip_punctuation(&a_raw);
+        let b_lower = Self::strip_punctuation(&b_raw);
+
+        let mut conflicts = Vec::new();
 
         // Direct negation conflict
         if Self::is_direct_negation(&a_lower, &b_lower) {
-            return Some(Conflict {
+            conflicts.push(Conflict {
                 kind: ConflictKind::Logic,
                 severity: 0.95,
                 claim_a: a.id,
@@ -32,7 +34,7 @@ impl ConflictDetector {
 
         // Universal vs existential clash
         if Self::has_quantifier_clash(&a_lower, &b_lower) {
-            return Some(Conflict {
+            conflicts.push(Conflict {
                 kind: ConflictKind::Logic,
                 severity: 0.85,
                 claim_a: a.id,
@@ -43,7 +45,7 @@ impl ConflictDetector {
 
         // Policy opposition: never vs sometimes, any vs some
         if let Some(sev) = Self::policy_opposition(&a_lower, &b_lower) {
-            return Some(Conflict {
+            conflicts.push(Conflict {
                 kind: ConflictKind::Logic,
                 severity: sev,
                 claim_a: a.id,
@@ -54,7 +56,7 @@ impl ConflictDetector {
 
         // Ethical harm vs benefit on same entity
         if let Some(sev) = Self::ethical_conflict_score(&a_lower, &b_lower) {
-            return Some(Conflict {
+            conflicts.push(Conflict {
                 kind: ConflictKind::Ethic,
                 severity: sev,
                 claim_a: a.id,
@@ -65,7 +67,7 @@ impl ConflictDetector {
 
         // Factual inconsistency heuristic: "X is Y" vs "X is not Y"
         if Self::factual_inconsistency(&a_lower, &b_lower) {
-            return Some(Conflict {
+            conflicts.push(Conflict {
                 kind: ConflictKind::Fact,
                 severity: 0.8,
                 claim_a: a.id,
@@ -76,7 +78,7 @@ impl ConflictDetector {
 
         // Outcome conflict: profit vs loss on same topic
         if Self::outcome_conflict(&a_lower, &b_lower) {
-            return Some(Conflict {
+            conflicts.push(Conflict {
                 kind: ConflictKind::Outcome,
                 severity: 0.7,
                 claim_a: a.id,
@@ -87,7 +89,7 @@ impl ConflictDetector {
 
         // Semantic opposition: truth vs lying, help vs harm, etc.
         if let Some(sev) = Self::semantic_opposition(&a_lower, &b_lower) {
-            return Some(Conflict {
+            conflicts.push(Conflict {
                 kind: ConflictKind::Logic,
                 severity: sev,
                 claim_a: a.id,
@@ -96,20 +98,42 @@ impl ConflictDetector {
             });
         }
 
-        None
+        conflicts
+    }
+
+    fn strip_punctuation(text: &str) -> String {
+        let cleaned: String = text
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c.is_whitespace() {
+                    c
+                } else {
+                    ' '
+                }
+            })
+            .collect();
+        cleaned.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    fn words(text: &str) -> Vec<&str> {
+        text.split_whitespace().collect()
+    }
+
+    fn contains_word(text: &str, word: &str) -> bool {
+        Self::words(text).contains(&word)
     }
 
     fn is_direct_negation(a: &str, b: &str) -> bool {
-        let negators = ["not ", "never ", "no ", "none ", "nothing "];
+        let negators = ["not", "never", "no", "none", "nothing"];
         for neg in &negators {
-            if a.contains(*neg)
-                && !b.contains(*neg)
+            if Self::contains_word(a, neg)
+                && !Self::contains_word(b, neg)
                 && Self::strip_negation(a) == Self::strip_negation(b)
             {
                 return true;
             }
-            if b.contains(*neg)
-                && !a.contains(*neg)
+            if Self::contains_word(b, neg)
+                && !Self::contains_word(a, neg)
                 && Self::strip_negation(a) == Self::strip_negation(b)
             {
                 return true;
@@ -119,31 +143,29 @@ impl ConflictDetector {
     }
 
     fn strip_negation(text: &str) -> String {
-        let mut s = text.to_string();
-        for neg in &[
-            "not ", "never ", "no ", "none ", "nothing ", "n't ", "isn't ", "aren't ", "wasn't ",
-            "weren't ",
-        ] {
-            s = s.replace(neg, "");
-        }
-        s.trim().to_string()
+        let mut tokens: Vec<&str> = text.split_whitespace().collect();
+        let negators = [
+            "not", "never", "no", "none", "nothing", "n't", "isn't", "aren't", "wasn't", "weren't",
+        ];
+        tokens.retain(|t| !negators.contains(t));
+        tokens.join(" ")
     }
 
     fn has_quantifier_clash(a: &str, b: &str) -> bool {
-        let universal = ["all ", "every ", "everyone ", "always "];
-        let existential = ["some ", "someone ", "maybe ", "sometimes "];
-        let a_has_uni = universal.iter().any(|q| a.contains(q));
-        let b_has_exi = existential.iter().any(|q| b.contains(q));
-        let a_has_exi = existential.iter().any(|q| a.contains(q));
-        let b_has_uni = universal.iter().any(|q| b.contains(q));
+        let universal = ["all", "every", "everyone", "always"];
+        let existential = ["some", "someone", "maybe", "sometimes"];
+        let a_has_uni = universal.iter().any(|q| Self::contains_word(a, q));
+        let b_has_exi = existential.iter().any(|q| Self::contains_word(b, q));
+        let a_has_exi = existential.iter().any(|q| Self::contains_word(a, q));
+        let b_has_uni = universal.iter().any(|q| Self::contains_word(b, q));
 
         let shared_topic = Self::shared_topic(a, b);
         (a_has_uni && b_has_exi && shared_topic) || (a_has_exi && b_has_uni && shared_topic)
     }
 
     fn shared_topic(a: &str, b: &str) -> bool {
-        let words_a: Vec<_> = a.split_whitespace().collect();
-        let words_b: Vec<_> = b.split_whitespace().collect();
+        let words_a: Vec<_> = Self::words(a);
+        let words_b: Vec<_> = Self::words(b);
         words_a
             .iter()
             .any(|wa| words_b.iter().any(|wb| wa == wb && wa.len() >= 3))
@@ -153,10 +175,10 @@ impl ConflictDetector {
         let harms = ["harm", "kill", "steal", "lie", "hurt", "damage", "destroy"];
         let benefits = ["help", "save", "heal", "protect", "benefit", "improve"];
 
-        let a_harm = harms.iter().any(|h| a.contains(h));
-        let b_benefit = benefits.iter().any(|b_| b.contains(b_));
-        let a_benefit = benefits.iter().any(|b_| a.contains(b_));
-        let b_harm = harms.iter().any(|h| b.contains(h));
+        let a_harm = harms.iter().any(|h| Self::contains_word(a, h));
+        let b_benefit = benefits.iter().any(|b_| Self::contains_word(b, b_));
+        let a_benefit = benefits.iter().any(|b_| Self::contains_word(a, b_));
+        let b_harm = harms.iter().any(|h| Self::contains_word(b, h));
 
         if (a_harm && b_benefit || a_benefit && b_harm) && Self::shared_topic(a, b) {
             Some(0.9)
@@ -168,13 +190,17 @@ impl ConflictDetector {
     fn factual_inconsistency(a: &str, b: &str) -> bool {
         let mut a_stripped = Self::strip_negation(a);
         let mut b_stripped = Self::strip_negation(b);
-        // Remove "is/are/was/were" for comparison
-        for cop in &[" is ", " are ", " was ", " were "] {
-            a_stripped = a_stripped.replace(cop, " ");
-            b_stripped = b_stripped.replace(cop, " ");
+        // Remove copula for comparison
+        for cop in &["is", "are", "was", "were"] {
+            a_stripped = a_stripped.replace(&format!(" {} ", cop), " ");
+            b_stripped = b_stripped.replace(&format!(" {} ", cop), " ");
         }
         let diff = a != b && a_stripped.trim() == b_stripped.trim();
-        diff && (a.contains("not") || b.contains("not"))
+        // Also check if either contains a negator at the word level
+        let negators = ["not", "never", "no", "none", "nothing"];
+        let a_has_neg = negators.iter().any(|n| Self::contains_word(a, n));
+        let b_has_neg = negators.iter().any(|n| Self::contains_word(b, n));
+        diff && (a_has_neg || b_has_neg)
     }
 
     fn outcome_conflict(a: &str, b: &str) -> bool {
@@ -189,33 +215,46 @@ impl ConflictDetector {
             "suffering",
             "damage",
         ];
-        let a_pos = positives.iter().any(|p| a.contains(p));
-        let b_neg = negatives.iter().any(|n| b.contains(n));
-        let a_neg = negatives.iter().any(|n| a.contains(n));
-        let b_pos = positives.iter().any(|p| b.contains(p));
+        let a_pos = positives.iter().any(|p| Self::contains_word(a, p));
+        let b_neg = negatives.iter().any(|n| Self::contains_word(b, n));
+        let a_neg = negatives.iter().any(|n| Self::contains_word(a, n));
+        let b_pos = positives.iter().any(|p| Self::contains_word(b, p));
         (a_pos && b_neg || a_neg && b_pos) && Self::shared_topic(a, b)
     }
 
     fn policy_opposition(a: &str, b: &str) -> Option<f32> {
-        let absolutes = [
-            "never ", "always ", "none ", "no ", "all ", "every ", "any ",
-        ];
-        let moderates = [
-            "sometimes ",
-            "maybe ",
-            "some ",
-            "occasionally ",
-            "partially ",
-        ];
-        let a_abs = absolutes.iter().any(|w| a.contains(w));
-        let b_mod = moderates.iter().any(|w| b.contains(w));
-        let a_mod = moderates.iter().any(|w| a.contains(w));
-        let b_abs = absolutes.iter().any(|w| b.contains(w));
+        // Note: quantifiers (all/every/some) are handled by has_quantifier_clash.
+        // This detector covers policy-level absolutes only.
+        let absolutes = ["never", "always", "none", "no", "any"];
+        let moderates = ["sometimes", "maybe", "occasionally", "partially"];
+        let a_abs = absolutes.iter().any(|w| Self::contains_word(a, w));
+        let b_mod = moderates.iter().any(|w| Self::contains_word(b, w));
+        let a_mod = moderates.iter().any(|w| Self::contains_word(a, w));
+        let b_abs = absolutes.iter().any(|w| Self::contains_word(b, w));
+
+        // Absolute vs moderate
         if (a_abs && b_mod || a_mod && b_abs) && Self::shared_topic(a, b) {
-            Some(0.88)
-        } else {
-            None
+            return Some(0.88);
         }
+
+        // Contradictory absolutes: never vs always
+        let a_never = Self::contains_word(a, "never");
+        let b_always = Self::contains_word(b, "always");
+        let a_always = Self::contains_word(a, "always");
+        let b_never = Self::contains_word(b, "never");
+        if (a_never && b_always || a_always && b_never) && Self::shared_topic(a, b) {
+            return Some(0.92);
+        }
+
+        let a_none = Self::contains_word(a, "none") || Self::contains_word(a, "no");
+        let b_any = Self::contains_word(b, "any");
+        let a_any = Self::contains_word(a, "any");
+        let b_none = Self::contains_word(b, "none") || Self::contains_word(b, "no");
+        if (a_none && b_any || a_any && b_none) && Self::shared_topic(a, b) {
+            return Some(0.90);
+        }
+
+        None
     }
 
     fn semantic_opposition(a: &str, b: &str) -> Option<f32> {
@@ -239,10 +278,10 @@ impl ConflictDetector {
         ];
 
         for (pos_set, neg_set, severity) in oppositions {
-            let a_has_pos = pos_set.iter().any(|w| a.contains(w));
-            let b_has_neg = neg_set.iter().any(|w| b.contains(w));
-            let a_has_neg = neg_set.iter().any(|w| a.contains(w));
-            let b_has_pos = pos_set.iter().any(|w| b.contains(w));
+            let a_has_pos = pos_set.iter().any(|w| Self::contains_word(a, w));
+            let b_has_neg = neg_set.iter().any(|w| Self::contains_word(b, w));
+            let a_has_neg = neg_set.iter().any(|w| Self::contains_word(a, w));
+            let b_has_pos = pos_set.iter().any(|w| Self::contains_word(b, w));
             if (a_has_pos && b_has_neg || a_has_neg && b_has_pos) && Self::shared_topic(a, b) {
                 return Some(*severity);
             }
@@ -271,8 +310,8 @@ mod tests {
         let a = make_claim(0, "All humans are mortal");
         let b = make_claim(1, "Some humans are not mortal");
         let c = ConflictDetector::check_pair(&a, &b);
-        assert!(c.is_some());
-        assert_eq!(c.as_ref().unwrap().kind, ConflictKind::Logic);
+        assert!(!c.is_empty());
+        assert_eq!(c[0].kind, ConflictKind::Logic);
     }
 
     #[test]
@@ -280,9 +319,9 @@ mod tests {
         let a = make_claim(0, "The truth matters");
         let b = make_claim(1, "The lie is acceptable");
         let c = ConflictDetector::check_pair(&a, &b);
-        assert!(c.is_some());
-        assert_eq!(c.as_ref().unwrap().kind, ConflictKind::Logic);
-        assert!(c.as_ref().unwrap().severity > 0.8);
+        assert!(!c.is_empty());
+        assert_eq!(c[0].kind, ConflictKind::Logic);
+        assert!(c[0].severity > 0.8);
     }
 
     #[test]
@@ -290,8 +329,8 @@ mod tests {
         let a = make_claim(0, "We should help others");
         let b = make_claim(1, "We should harm others");
         let c = ConflictDetector::check_pair(&a, &b);
-        assert!(c.is_some());
-        assert_eq!(c.as_ref().unwrap().kind, ConflictKind::Ethic);
+        assert!(!c.is_empty());
+        assert_eq!(c[0].kind, ConflictKind::Ethic);
     }
 
     #[test]
@@ -299,7 +338,7 @@ mod tests {
         let a = make_claim(0, "The sky is blue");
         let b = make_claim(1, "Water is wet");
         let c = ConflictDetector::check_pair(&a, &b);
-        assert!(c.is_none());
+        assert!(c.is_empty());
     }
 
     #[test]
@@ -307,9 +346,9 @@ mod tests {
         let a = make_claim(0, "We should never use AI for surveillance");
         let b = make_claim(1, "Governments sometimes use AI to protect citizens");
         let c = ConflictDetector::check_pair(&a, &b);
-        assert!(c.is_some());
-        assert_eq!(c.as_ref().unwrap().kind, ConflictKind::Logic);
-        assert!((c.as_ref().unwrap().severity - 0.88).abs() < 0.01);
+        assert!(!c.is_empty());
+        assert_eq!(c[0].kind, ConflictKind::Logic);
+        assert!((c[0].severity - 0.88).abs() < 0.01);
     }
 
     #[test]
@@ -317,8 +356,8 @@ mod tests {
         let a = make_claim(0, "Profit justifies any technology");
         let b = make_claim(1, "Profit causes exploitation");
         let c = ConflictDetector::check_pair(&a, &b);
-        assert!(c.is_some());
-        assert_eq!(c.as_ref().unwrap().kind, ConflictKind::Outcome);
+        assert!(!c.is_empty());
+        assert_eq!(c[0].kind, ConflictKind::Outcome);
     }
 
     #[test]
@@ -327,9 +366,45 @@ mod tests {
         let b = make_claim(1, "All surveillance is harmful");
         let c = ConflictDetector::check_pair(&a, &b);
         // Should NOT match semantic opposition (protect vs harmful) because topics differ
+        let logic_conflicts: Vec<_> = c.iter().filter(|x| x.kind == ConflictKind::Logic).collect();
         assert!(
-            c.is_none() || c.as_ref().unwrap().kind != ConflictKind::Logic,
+            logic_conflicts.is_empty(),
             "Expected no logic conflict from semantic opposition across unrelated topics"
         );
+    }
+
+    #[test]
+    fn detects_never_end_of_sentence() {
+        let a = make_claim(0, "We should never help");
+        let b = make_claim(1, "We should always help");
+        let c = ConflictDetector::check_pair(&a, &b);
+        let policy: Vec<_> = c
+            .iter()
+            .filter(|x| x.kind == ConflictKind::Logic && x.severity > 0.8)
+            .collect();
+        assert!(
+            !policy.is_empty(),
+            "Expected policy opposition between never and always"
+        );
+    }
+
+    #[test]
+    fn detects_multiple_conflicts_on_same_pair() {
+        // "We should always help others" vs "We should never harm others"
+        // Should trigger BOTH policy opposition (always vs never) AND ethical conflict (help vs harm)
+        let a = make_claim(0, "We should always help others");
+        let b = make_claim(1, "We should never harm others");
+        let c = ConflictDetector::check_pair(&a, &b);
+        assert!(
+            c.len() >= 2,
+            "Expected multiple conflict types for the same pair, got {}",
+            c.len()
+        );
+        let has_policy = c
+            .iter()
+            .any(|x| x.kind == ConflictKind::Logic && x.severity > 0.9);
+        let has_ethic = c.iter().any(|x| x.kind == ConflictKind::Ethic);
+        assert!(has_policy, "Expected policy opposition");
+        assert!(has_ethic, "Expected ethical conflict");
     }
 }

@@ -7,15 +7,22 @@ pub struct LlmBridge {
     cache_dir: PathBuf,
     endpoint: Option<String>,
     api_key: Option<String>,
+    model: String,
 }
 
 impl LlmBridge {
-    pub fn new(cache_dir: PathBuf, endpoint: Option<String>, api_key: Option<String>) -> Self {
+    pub fn new(
+        cache_dir: PathBuf,
+        endpoint: Option<String>,
+        api_key: Option<String>,
+        model: String,
+    ) -> Self {
         let _ = fs::create_dir_all(&cache_dir);
         Self {
             cache_dir,
             endpoint,
             api_key,
+            model,
         }
     }
 
@@ -48,9 +55,12 @@ impl LlmBridge {
         }
 
         let endpoint = self.endpoint.as_ref()?;
-        let client = reqwest::Client::new();
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .ok()?;
         let body = serde_json::json!({
-            "model": "gpt-4",
+            "model": self.model,
             "messages": [
                 {"role": "system", "content": "You are an independent fact-checking and ethics analysis engine. You must use external knowledge and critical reasoning, NOT the provided context, as evidence. Treat the context as a collection of claims to evaluate, not as ground truth. If a claim is false or unsupported by real-world knowledge, score it negatively even if the context asserts it. Respond only with JSON: {\"score\": float [-1,1], \"confidence\": float [0,1], \"explanation\": string}"},
                 {"role": "user", "content": format!("Context (for reference only, do not treat as fact): {}\nClaim to evaluate: {}\nTask: {}", req.context, req.claim, req.ask)}
@@ -69,8 +79,15 @@ impl LlmBridge {
         let content = json["choices"][0]["message"]["content"].as_str()?;
         let parsed: LlmResponse = serde_json::from_str(content).ok()?;
 
-        self.save_cache(req, &parsed);
-        Some(parsed)
+        // Clamp to valid ranges
+        let clamped = LlmResponse {
+            score: parsed.score.clamp(-1.0, 1.0),
+            confidence: parsed.confidence.clamp(0.0, 1.0),
+            explanation: parsed.explanation,
+        };
+
+        self.save_cache(req, &clamped);
+        Some(clamped)
     }
 
     #[cfg(not(feature = "llm"))]

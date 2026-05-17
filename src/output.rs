@@ -8,6 +8,9 @@ pub fn print_report(analysis: &Analysis) {
 
     for claim in &analysis.claims {
         println!("Claim #{}: {}", claim.id, claim.text);
+        if let Some(llm) = claim.llm_fact_score {
+            println!("  LLM fact-check score: {:+.2}", llm);
+        }
         println!("  Tokens (word scores):");
         for token in &claim.tokens {
             println!(

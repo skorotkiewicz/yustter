@@ -48,6 +48,10 @@ struct Args {
     #[arg(long)]
     llm_key: Option<String>,
 
+    /// LLM model name (e.g. gpt-4, llama3, etc.)
+    #[arg(long, default_value = "gpt-4")]
+    llm_model: String,
+
     /// Cache directory for LLM responses
     #[arg(long, default_value = ".yustter_cache")]
     cache_dir: PathBuf,
@@ -64,11 +68,19 @@ fn main() {
     };
 
     let scorer = Scorer::new(&lexicon);
-    let llm_bridge = LlmBridge::new(args.cache_dir, args.llm_endpoint, args.llm_key);
+    let llm_bridge = LlmBridge::new(
+        args.cache_dir,
+        args.llm_endpoint,
+        args.llm_key,
+        args.llm_model,
+    );
 
     let sentences = Segmenter::sentences(&args.text);
     let mut claims: Vec<Claim> = Vec::new();
     let mut graph = KnowledgeGraph::new();
+
+    #[cfg(feature = "llm")]
+    let rt = tokio::runtime::Runtime::new().unwrap();
 
     for (i, sentence) in sentences.iter().enumerate() {
         let tokens = Segmenter::tokens(sentence);
@@ -85,7 +97,6 @@ fn main() {
 
             #[cfg(feature = "llm")]
             {
-                let rt = tokio::runtime::Runtime::new().unwrap();
                 if let Some(resp) = rt.block_on(llm_bridge.query(&req)) {
                     llm_fact_score = Some(resp.score);
                 }
