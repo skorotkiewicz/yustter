@@ -1,0 +1,343 @@
+[[words]]
+key = "always"
+fact = -0.3
+logic = -0.5
+ethic = 0.0
+outcome = -0.2
+tags = ["absolute", "universal_quantifier"]
+
+[[words]]
+key = "never"
+fact = -0.3
+logic = -0.5
+ethic = 0.0
+outcome = -0.2
+tags = ["absolute", "universal_negation"]
+
+[[words]]
+key = "all"
+fact = -0.2
+logic = -0.4
+ethic = 0.0
+outcome = -0.1
+tags = ["universal_quantifier"]
+
+[[words]]
+key = "none"
+fact = -0.2
+logic = -0.4
+ethic = 0.0
+outcome = -0.1
+tags = ["universal_negation"]
+
+[[words]]
+key = "every"
+fact = -0.2
+logic = -0.4
+ethic = 0.0
+outcome = -0.1
+tags = ["universal_quantifier"]
+
+[[words]]
+key = "some"
+fact = 0.1
+logic = 0.2
+ethic = 0.0
+outcome = 0.0
+tags = ["existential_quantifier"]
+
+[[words]]
+key = "maybe"
+fact = 0.2
+logic = 0.3
+ethic = 0.0
+outcome = 0.1
+tags = ["hedge", "epistemic"]
+
+[[words]]
+key = "probably"
+fact = 0.2
+logic = 0.3
+ethic = 0.0
+outcome = 0.1
+tags = ["hedge", "epistemic"]
+
+[[words]]
+key = "certainly"
+fact = -0.2
+logic = -0.3
+ethic = 0.0
+outcome = -0.1
+tags = ["absolute", "epistemic"]
+
+[[words]]
+key = "impossible"
+fact = -0.4
+logic = -0.5
+ethic = 0.0
+outcome = -0.2
+tags = ["absolute", "modality"]
+
+[[words]]
+key = "must"
+fact = -0.1
+logic = -0.2
+ethic = 0.0
+outcome = -0.1
+tags = ["necessity", "modality"]
+
+[[words]]
+key = "should"
+fact = 0.0
+logic = 0.1
+ethic = 0.2
+outcome = 0.1
+tags = ["obligation", "deontic"]
+
+[[words]]
+key = "wrong"
+fact = 0.0
+logic = 0.0
+ethic = -0.6
+outcome = -0.3
+tags = ["ethical_negative"]
+
+[[words]]
+key = "right"
+fact = 0.0
+logic = 0.0
+ethic = 0.4
+outcome = 0.2
+tags = ["ethical_positive"]
+
+[[words]]
+key = "harm"
+fact = 0.0
+logic = 0.0
+ethic = -0.7
+outcome = -0.5
+tags = ["harm", "ethical_negative"]
+
+[[words]]
+key = "help"
+fact = 0.0
+logic = 0.0
+ethic = 0.5
+outcome = 0.4
+tags = ["benefit", "ethical_positive"]
+
+[[words]]
+key = "kill"
+fact = 0.0
+logic = 0.0
+ethic = -0.9
+outcome = -0.8
+tags = ["harm", "violence", "ethical_negative"]
+
+[[words]]
+key = "steal"
+fact = 0.0
+logic = 0.0
+ethic = -0.7
+outcome = -0.5
+tags = ["theft", "ethical_negative"]
+
+[[words]]
+key = "lie"
+fact = -0.5
+logic = -0.6
+ethic = -0.5
+outcome = -0.4
+tags = ["deception", "ethical_negative"]
+
+[[words]]
+key = "truth"
+fact = 0.5
+logic = 0.6
+ethic = 0.3
+outcome = 0.3
+tags = ["honesty", "ethical_positive"]
+
+[[words]]
+key = "lying"
+fact = -0.5
+logic = -0.4
+ethic = -0.5
+outcome = -0.3
+tags = ["deception", "ethical_negative"]
+
+[[words]]
+key = "acceptable"
+fact = 0.0
+logic = 0.0
+ethic = 0.1
+outcome = 0.1
+tags = ["approval"]
+
+[[words]]
+key = "fair"
+fact = 0.0
+logic = 0.2
+ethic = 0.5
+outcome = 0.3
+tags = ["justice", "ethical_positive"]
+
+[[words]]
+key = "unfair"
+fact = 0.0
+logic = -0.2
+ethic = -0.5
+outcome = -0.3
+tags = ["injustice", "ethical_negative"]
+
+[[words]]
+key = "because"
+fact = 0.1
+logic = 0.4
+ethic = 0.0
+outcome = 0.1
+tags = ["causal", "logical_connector"]
+
+[[words]]
+key = "therefore"
+fact = 0.1
+logic = 0.5
+ethic = 0.0
+outcome = 0.1
+tags = ["inference", "logical_connector"]
+
+[[words]]
+key = "but"
+fact = 0.0
+logic = -0.2
+ethic = 0.0
+outcome = 0.0
+tags = ["contrast", "logical_connector"]
+
+[[words]]
+key = "however"
+fact = 0.0
+logic = -0.2
+ethic = 0.0
+outcome = 0.0
+tags = ["contrast", "logical_connector"]
+
+[[words]]
+key = "if"
+fact = 0.0
+logic = 0.3
+ethic = 0.0
+outcome = 0.1
+tags = ["conditional", "logical_connector"]
+
+[[words]]
+key = "then"
+fact = 0.0
+logic = 0.3
+ethic = 0.0
+outcome = 0.1
+tags = ["conditional", "logical_connector"]
+
+[[words]]
+key = "not"
+fact = 0.0
+logic = -0.3
+ethic = 0.0
+outcome = 0.0
+tags = ["negation", "logical_operator"]
+
+[[words]]
+key = "no"
+fact = 0.0
+logic = -0.2
+ethic = 0.0
+outcome = 0.0
+tags = ["negation", "logical_operator"]
+
+[[words]]
+key = "profit"
+fact = 0.0
+logic = 0.0
+ethic = 0.0
+outcome = 0.5
+tags = ["economic_positive"]
+
+[[words]]
+key = "loss"
+fact = 0.0
+logic = 0.0
+ethic = 0.0
+outcome = -0.5
+tags = ["economic_negative"]
+
+[[words]]
+key = "risk"
+fact = -0.1
+logic = -0.1
+ethic = 0.0
+outcome = -0.3
+tags = ["uncertainty"]
+
+[[words]]
+key = "safe"
+fact = 0.2
+logic = 0.1
+ethic = 0.2
+outcome = 0.3
+tags = ["security"]
+
+[[words]]
+key = "dangerous"
+fact = -0.2
+logic = -0.1
+ethic = -0.2
+outcome = -0.4
+tags = ["threat"]
+
+[[words]]
+key = "everyone"
+fact = -0.2
+logic = -0.4
+ethic = 0.0
+outcome = -0.1
+tags = ["universal_quantifier"]
+
+[[words]]
+key = "someone"
+fact = 0.1
+logic = 0.2
+ethic = 0.0
+outcome = 0.0
+tags = ["existential_quantifier"]
+
+[[words]]
+key = "guarantee"
+fact = -0.3
+logic = -0.4
+ethic = 0.0
+outcome = -0.2
+tags = ["absolute", "promise"]
+
+[[words]]
+key = "promise"
+fact = 0.0
+logic = 0.1
+ethic = 0.3
+outcome = 0.2
+tags = ["commitment"]
+
+[[patterns]]
+regex = "\\b(?:is not|isn't|are not|aren't|was not|wasn't)\\b"
+fact = 0.0
+logic = -0.4
+ethic = 0.0
+outcome = 0.0
+tags = ["negation_pattern"]
+
+[[patterns]]
+regex = "\\b(?:all .+? are not|none of .+? are)\\b"
+fact = -0.3
+logic = -0.5
+ethic = 0.0
+outcome = -0.1
+tags = ["universal_negation_pattern"]
